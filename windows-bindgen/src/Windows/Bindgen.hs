@@ -46,7 +46,15 @@ parseNames contents =
 -- Only top-level types are checked, by their metadata names. Fields named
 -- @Anonymous*@ stand for C anonymous unions and structs, which have no
 -- name to take the offset of, so they are skipped, and so are the typedefs
--- win32metadata adds that C does not have (@MetadataTypedef@).
+-- win32metadata adds that C does not have (@MetadataTypedef@), and types
+-- documented as C++ classes (GDI+'s @Bitmap@ is a handle in the metadata).
+--
+-- A struct ending in an array of one element, directly or through a struct
+-- or union at its end, gets no size check. That is how win32metadata gives a
+-- variable-length array, whether C declares it with one element
+-- (@ANYSIZE_ARRAY@), which @sizeof@ counts, or with none (@[]@, @[0]@),
+-- which it does not, so the C size cannot be predicted. Its offsets are
+-- checked.
 --
 -- Besides @windows.h@, the file includes the header each type's
 -- documentation link names (@.../api/tlhelp32/ns-tlhelp32-...@), when the
@@ -67,8 +75,9 @@ cLayoutChecks out =
       | (t, _) <- outStructs out
       , Nothing <- [typeDefEnclosingType t]
       , not (hasAttribute "MetadataTypedefAttribute" t)
+      , maybe True (not . T.isPrefixOf "nl-" . snd) (docPage t)
       ]
-    headers = Set.toList (Set.fromList (mapMaybe docHeader checked))
+    headers = Set.toList (Set.fromList (map fst (mapMaybe docPage checked)))
     include h =
       [ "#if __has_include(<" <> h <> ".h>)"
       , "#include <" <> h <> ".h>"
@@ -78,7 +87,9 @@ cLayoutChecks out =
       Left _ -> []
       Right (Layout size align) ->
         let c = typeDefName t
-         in [assert ("sizeof(" <> c <> ") == " <> tshow size) (c <> " size")]
+         in [ assert ("sizeof(" <> c <> ") == " <> tshow size) (c <> " size")
+            | not (endsInVariableArray t)
+            ]
               ++ [ assert ("_Alignof(" <> c <> ") == " <> tshow align) (c <> " alignment")
                  | classify t /= KNativeTypedef
                  ]
@@ -89,13 +100,31 @@ cLayoutChecks out =
                  , not ("Anonymous" `T.isPrefixOf` fieldName f)
                  ]
     assert cond msg = "_Static_assert(" <> cond <> ", \"" <> msg <> "\");"
-    docHeader t = case findAttribute "DocumentationAttribute" t of
+    -- The header and page of a type's documentation link,
+    -- .../api/HEADER/PAGE, when it has one.
+    docPage t = case findAttribute "DocumentationAttribute" t of
       Just Attribute {attrArgs = [AttrString (Just url)]}
         | (_, rest) <- T.breakOn "/api/" url
         , not (T.null rest)
-        , h <- T.takeWhile (/= '/') (T.drop 5 rest)
+        , (h, page) <- T.breakOn "/" (T.drop 5 rest)
         , not (T.null h)
         , T.all (\c -> isAsciiLower c || isDigit c || c == '_') h ->
-            Just h
+            Just (h, T.drop 1 page)
       _ -> Nothing
     tshow = T.pack . show
+
+-- | Whether a struct's last field is an array of one element, or a struct
+-- that ends in one, or a union with a member that does (see
+-- 'cLayoutChecks').
+endsInVariableArray :: TypeDef -> Bool
+endsInVariableArray d = case classify d of
+  KStruct
+    | f : _ <- reverse (instanceFields d) -> ends (fieldType f)
+  KUnion -> any (ends . fieldType) (instanceFields d)
+  _ -> False
+  where
+    ends = \case
+      TModified _ _ t -> ends t
+      TArray _ shape -> product (arraySizes shape) == 1
+      TValueType r | Right (TargetDef d') <- resolveTarget r -> endsInVariableArray d'
+      _ -> False

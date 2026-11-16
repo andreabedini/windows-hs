@@ -11,6 +11,9 @@
 #define SECURITY_WIN32
 #define WSMAN_API_VERSION_1_1
 
+/* win32metadata includes the fields wincrypt.h declares only with this. */
+#define CERT_CHAIN_PARA_HAS_EXTRA_FIELDS
+
 /* windows.h includes winsock.h, which conflicts with ws2def.h and the
    rest of Winsock 2, unless winsock2.h comes first. */
 #include <winsock2.h>
