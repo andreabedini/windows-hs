@@ -1,0 +1,21 @@
+/* SubAuth.h and MSChapp.h both define CYPHER_BLOCK, LM_OWF_PASSWORD and
+   NT_OWF_PASSWORD. MSChapp.h skips them after ntcrypt.h, but SubAuth.h
+   has no guard, so its are renamed after MSChapp.h. The two have the same
+   fields. */
+#ifdef _MSCHAPP_H_
+#define _CYPHER_BLOCK WINDOWS_HS_SUBAUTH__CYPHER_BLOCK
+#define CYPHER_BLOCK WINDOWS_HS_SUBAUTH_CYPHER_BLOCK
+#define _LM_OWF_PASSWORD WINDOWS_HS_SUBAUTH__LM_OWF_PASSWORD
+#define LM_OWF_PASSWORD WINDOWS_HS_SUBAUTH_LM_OWF_PASSWORD
+#define PLM_OWF_PASSWORD WINDOWS_HS_SUBAUTH_PLM_OWF_PASSWORD
+#define NT_OWF_PASSWORD WINDOWS_HS_SUBAUTH_NT_OWF_PASSWORD
+#define PNT_OWF_PASSWORD WINDOWS_HS_SUBAUTH_PNT_OWF_PASSWORD
+#endif
+#include_next <subauth.h>
+#undef _CYPHER_BLOCK
+#undef CYPHER_BLOCK
+#undef _LM_OWF_PASSWORD
+#undef LM_OWF_PASSWORD
+#undef PLM_OWF_PASSWORD
+#undef NT_OWF_PASSWORD
+#undef PNT_OWF_PASSWORD

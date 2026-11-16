@@ -196,6 +196,12 @@ licence. The win32metadata repository calls the `.winmd` files MIT, but the
 package we download does not, so never commit them. To move to a new metadata
 release, change `version` and `sha256` in the script together.
 
+`./scripts/fetch-msvc-headers.sh` downloads, with xwin, the headers of the
+Windows SDK that win32metadata is generated from (10.0.28000) and of the
+MSVC C runtime into `msvc/splat`, for the layout checks. They come under
+the Visual Studio and Windows SDK licences; `msvc/` is git-ignored and
+never committed. Move the SDK version with the metadata release.
+
 Tests that need the metadata take the path of `Windows.Win32.winmd` from the
 `WINMD_PATH` environment variable, defaulting to
 `metadata/Windows.Win32.winmd` relative to the repository root, and read
@@ -216,17 +222,31 @@ Tests that need the metadata take the path of `Windows.Win32.winmd` from the
   layouts with mingw; run it after changing the generator.
 - `scripts/check-win32-namespaces.sh` generates a module for each of the
   325 namespaces (2.8M lines; all of Win32 in one module would not
-  compile), compiles each with `-O0 -Werror`, and checks layouts with
-  mingw. From scratch it takes about 40 minutes with `JOBS=3` (later runs
+  compile), compiles each with `-O0 -Werror`, and checks layouts twice.
+  From scratch it takes about 40 minutes with `JOBS=3` (later runs
   recompile only changed modules), and it needs about 4 GB for
   the largest module (`Web.MsHtml`); `ONLY="NS ..."` checks some
   namespaces. It fails on a compile error or a skipped item other than a
-  variadic function or a WinRT type. Layout mismatches against mingw are
-  listed but do not fail it, because mingw's headers lack many types and
-  differ from the SDK's in places (`MPEG2_FILTER` packing,
-  `DXVAHDSW_CALLBACKS`); `scripts/classify-layout-errors.awk` sorts gcc's
-  errors into mismatches and unchecked assertions. Run it after generator
-  changes that affect many types, such as COM or nested types.
+  variadic function or a WinRT type. Layout mismatches are listed but do
+  not fail it.
+  - Against the Windows SDK headers in `msvc/splat`, with clang targeting
+    `x86_64-pc-windows-msvc`, which lays structs out as MSVC does. This is
+    the check to trust. The files are compiled as C++ (some SDK headers
+    are C++ only). Some SDK headers need another header or a macro first,
+    or conflict with each other; `scripts/msvc-layout` has `prelude.h`,
+    included first, and wrappers of the same name that fix those up
+    around `#include_next`. When a check names a header the SDK cannot
+    include, add a wrapper there.
+  - Against mingw-w64's headers with `x86_64-w64-mingw32-gcc`. They lack
+    many types and differ from the SDK's in places (`MPEG2_FILTER`
+    packing, `DXVAHDSW_CALLBACKS`), so a mismatch only here is usually
+    mingw's.
+
+  `scripts/classify-layout-errors.awk` sorts the compiler's errors into
+  mismatches and unchecked assertions. When a header itself fails to
+  compile, the compiler can report wrong sizes for its structs, so the
+  summary names those namespaces. Run it after generator changes that
+  affect many types, such as COM or nested types.
 - To check generated struct layouts by hand, emit a C file of
   `sizeof`/`offsetof` checks against `windows.h`, compile it with
   `x86_64-w64-mingw32-gcc`, and run it under wine.

@@ -1,8 +1,8 @@
 #!/bin/sh
 # Generate a module for every namespace in metadata/, compile each with
-# -Werror, and check its struct layouts against the Windows headers with
-# mingw-w64. This covers all of Win32, where check-win32-surface.sh covers
-# the functions Hackage's Win32 package binds.
+# -Werror, and check its struct layouts against the Windows headers. This
+# covers all of Win32, where check-win32-surface.sh covers the functions
+# Hackage's Win32 package binds.
 #
 # Usage: scripts/check-win32-namespaces.sh
 #
@@ -22,17 +22,26 @@
 # check: variadic functions, which the Haskell FFI cannot call, and the few
 # that use WinRT types, which are out of scope. Any other skipped item does.
 #
-# The layout checks are reported but do not fail the check either.
-# mingw-w64's headers lack many types (those checks are counted as
-# unchecked), and some of its headers differ from the Windows SDK's, which
-# win32metadata is generated from: mingw's mpeg2structs.h packs fewer
-# structs than the SDK does, for example. The mismatches are listed in
-# layout-mismatches for review. The layout check is skipped when
-# x86_64-w64-mingw32-gcc is not installed.
+# The layouts are checked twice, and neither check fails the run:
+#   - msvc: against the headers of the Windows SDK, which win32metadata is
+#     generated from, with clang laying structs out as MSVC does. The
+#     headers come from scripts/fetch-msvc-headers.sh; without them, or
+#     without clang, this check is skipped. Some SDK headers need another
+#     header or a macro first; scripts/msvc-layout provides those.
+#   - mingw: against mingw-w64's headers with x86_64-w64-mingw32-gcc,
+#     skipped when it is not installed. They lack many types (counted as
+#     unchecked) and differ from the SDK's in places (mingw's
+#     mpeg2structs.h packs fewer structs, for example), so this check finds
+#     fewer errors and more false ones.
+# Each lists its mismatches in layout-mismatches-msvc or
+# layout-mismatches-mingw for review. When a header itself fails to
+# compile, the compiler can report wrong layouts for the structs it
+# declares, so the summary names the namespaces where that happened.
 #
 # Everything is kept in dist-newstyle/win32-namespaces; GHC recompiles only
 # the modules whose source changed. Each namespace's compiler output is in
-# logs/NAMESPACE.log there, and gcc's in logs/NAMESPACE.layout.log.
+# logs/NAMESPACE.log there, and the layout checks' in logs/NAMESPACE.msvc.log
+# and logs/NAMESPACE.mingw.log.
 set -eu
 
 root=$(cd "$(dirname "$0")/.." && pwd)
@@ -74,14 +83,61 @@ case ${1-} in
     exit
     ;;
   --layout)
-    c="$work/layout/$2.c"
-    "$GCC" -std=c11 -fsyntax-only "$c" >"$work/logs/$2.layout.log" 2>&1 || true
+    # $2 is the check (msvc or mingw), $3 the namespace. Prints the numbers
+    # of passed, unchecked and mismatched assertions, of errors in the
+    # headers, and the namespace.
+    c="$work/layout/$3.c"
+    log="$work/logs/$3.$2.log"
+    case $2 in
+      msvc)
+        # As C++: some SDK headers (dwrite.h, gdiplus.h) are C++ only, and
+        # clang 23 does not finish Media.MediaPlayer as C. C++20 makes
+        # dxva9typ.h's shifts of negative numbers constant expressions.
+        # Visual Studio projects define WIN32 as 1; minwindef.h defines it
+        # empty, which tapi.h's #if WIN32 rejects.
+        m="$root/msvc/splat"
+        "$CLANG" --target=x86_64-pc-windows-msvc -x c++ -std=c++20 \
+          -fms-extensions -fms-compatibility -fsyntax-only -ferror-limit=0 -w \
+          -DWIN32=1 -I "$root/scripts/msvc-layout" -include prelude.h \
+          -isystem "$m/crt/include" -isystem "$m/sdk/include/ucrt" \
+          -isystem "$m/sdk/include/um" -isystem "$m/sdk/include/shared" \
+          -isystem "$m/sdk/include/winrt" "$c"
+        ;;
+      mingw)
+        "$GCC" -std=c11 -fsyntax-only "$c"
+        ;;
+    esac >"$log" 2>&1 || true
     awk -v c="$c" -f "$root/scripts/classify-layout-errors.awk" \
-      "$c" "$work/logs/$2.layout.log" >"$work/logs/$2.layout"
-    printf '%s %s\n' "$(head -n 1 "$work/logs/$2.layout")" "$2"
+      "$c" "$log" >"$work/logs/$3.$2"
+    headers=$(grep ': error: ' "$log" | grep -c -v -F "$c:" || true)
+    printf '%s %s %s\n' "$(head -n 1 "$work/logs/$3.$2")" "$headers" "$3"
     exit
     ;;
 esac
+
+# Runs the layout check $1 (msvc or mingw) on every namespace and prints a
+# summary; $2 names the headers.
+check_layouts() {
+  printf 'checking layouts against %s\n' "$2"
+  xargs -P "$JOBS" -n 1 "$self" --layout "$1" <"$work/namespaces" \
+    >"$work/layouts-$1"
+  for ns in $(cat "$work/namespaces"); do
+    tail -n +2 "$work/logs/$ns.$1"
+  done | sort -u >"$work/layout-mismatches-$1"
+  awk -v name="$2" '{ p += $1; u += $2; m += $3 } END {
+      printf "layouts against %s: %d assertions passed, %d unchecked, %d mismatched\n",
+        name, p, u, m
+    }' "$work/layouts-$1"
+  printf '%d distinct layout mismatches (see %s)\n' \
+    "$(wc -l <"$work/layout-mismatches-$1")" "$work/layout-mismatches-$1"
+  awk '$4 > 0 { print $5 }' "$work/layouts-$1" >"$work/header-errors-$1"
+  if [ -s "$work/header-errors-$1" ]; then
+    printf 'errors in the headers, so some layouts may be wrong, in:\n'
+    while read -r ns; do
+      printf '  %s (see %s)\n' "$ns" "$work/logs/$ns.$1.log"
+    done <"$work/header-errors-$1"
+  fi
+}
 
 cd "$root"
 cabal build -v0 windows-bindgen winmd windows-core
@@ -120,21 +176,21 @@ printf 'compiling %d namespaces (%d lines)\n' "$total" \
 # cabal exec gives ghc, and the workers it runs, the project's packages.
 cabal exec -v0 -- "$self" --compile-all >"$work/compiled"
 
-if gcc=$(command -v x86_64-w64-mingw32-gcc); then
-  GCC=$gcc
-  export GCC
-  printf 'checking layouts\n'
-  xargs -P "$JOBS" -n 1 "$self" --layout <"$work/namespaces" >"$work/layouts"
-  for ns in $(cat "$work/namespaces"); do
-    tail -n +2 "$work/logs/$ns.layout"
-  done | sort -u >"$work/layout-mismatches"
-  awk '{ p += $1; u += $2; m += $3 } END {
-      printf "layouts: %d assertions passed, %d unchecked, %d mismatched\n", p, u, m
-    }' "$work/layouts"
-  printf '%d distinct layout mismatches against mingw-w64 (see %s)\n' \
-    "$(wc -l <"$work/layout-mismatches")" "$work/layout-mismatches"
+if [ ! -d "$root/msvc/splat" ]; then
+  printf 'msvc/splat not found (see scripts/fetch-msvc-headers.sh); ' >&2
+  printf 'layout checks against the Windows SDK skipped\n' >&2
+elif ! CLANG=$(command -v clang); then
+  printf 'clang not found; layout checks against the Windows SDK skipped\n' >&2
 else
-  printf 'x86_64-w64-mingw32-gcc not found; layout checks skipped\n' >&2
+  export CLANG
+  check_layouts msvc 'the Windows SDK'
+fi
+
+if GCC=$(command -v x86_64-w64-mingw32-gcc); then
+  export GCC
+  check_layouts mingw mingw-w64
+else
+  printf 'x86_64-w64-mingw32-gcc not found; layout checks against mingw-w64 skipped\n' >&2
 fi
 
 skipped=$(wc -l <"$work/skipped")

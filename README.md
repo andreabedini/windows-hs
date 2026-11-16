@@ -249,9 +249,12 @@ they all generate. `scripts/check-win32-surface.sh` also compiles them with
 `scripts/check-win32-namespaces.sh` does the same for all of Win32, one
 module per namespace. The first run takes about 40 minutes, and it needs up
 to 4 GB of memory for the largest namespace; set `JOBS` to compile fewer modules at once, or
-`ONLY` to a list of namespaces to check just those. Layouts that differ from
-mingw-w64's headers are listed rather than treated as failures, because
-those headers differ from the Windows SDK's in places.
+`ONLY` to a list of namespaces to check just those. It checks struct
+layouts against the headers of the Windows SDK that the metadata comes
+from, with clang laying structs out as MSVC does, and against mingw-w64's.
+`scripts/fetch-msvc-headers.sh` downloads the SDK headers (under the
+Visual Studio and Windows SDK licences) into `msvc/`. Layouts that differ
+are listed rather than treated as failures.
 
 To run the sample without Windows, unpack a
 [Windows GHC binary distribution](https://downloads.haskell.org/~ghc/9.12.2/)

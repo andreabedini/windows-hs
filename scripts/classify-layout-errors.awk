@@ -1,7 +1,7 @@
 # Classify the assertions of a C file of layout checks (cLayoutChecks)
-# from the errors gcc -fsyntax-only reported for it.
+# from the errors gcc or clang -fsyntax-only reported for it.
 #
-# Usage: awk -v c=FILE.c -f classify-layout-errors.awk FILE.c GCC.log
+# Usage: awk -v c=FILE.c -f classify-layout-errors.awk FILE.c COMPILER.log
 #
 # Each assertion is one line, labelled "T size", "T alignment" or
 # "T.field". An assertion is
@@ -9,7 +9,7 @@
 #     has no other error: the generator's layout differs from the header's;
 #   - unchecked if the headers do not declare its type or field, or cannot
 #     be compiled as C (mingw-w64 lacks some types, and some headers are
-#     C++ only): gcc reports an undeclared name only at its first use, so
+#     C++ only): compilers report an undeclared name only at its first use, so
 #     every assertion about that type is unchecked;
 #   - passed otherwise.
 # Prints "passed unchecked mismatched" on the first line, then one line per
@@ -42,7 +42,8 @@ index($0, c ":") == 1 && index($0, ": error: ") > 0 {
   else other[line] = 1
 }
 
-/: error: .*' undeclared/ || /: error: unknown type name '/ {
+/: error: .*' undeclared/ || /: error: use of undeclared identifier '/ ||
+/: error: unknown type name '/ {
   undeclared[quoted(substr($0, index($0, ": error: ") + 9))] = 1
 }
 
