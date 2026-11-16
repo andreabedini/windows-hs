@@ -253,8 +253,11 @@ to 4 GB of memory for the largest namespace; set `JOBS` to compile fewer modules
 layouts against the headers of the Windows SDK that the metadata comes
 from, with clang laying structs out as MSVC does, and against mingw-w64's.
 `scripts/fetch-msvc-headers.sh` downloads the SDK headers (under the
-Visual Studio and Windows SDK licences) into `msvc/`. Layouts that differ
-are listed rather than treated as failures.
+Visual Studio and Windows SDK licences) into `msvc/`. A layout that differs
+from the SDK's fails the check unless
+[`scripts/known-layout-mismatches.txt`](scripts/known-layout-mismatches.txt)
+lists it with the reason, usually an error in the metadata. Differences
+from mingw-w64's headers are only listed.
 
 To run the sample without Windows, unpack a
 [Windows GHC binary distribution](https://downloads.haskell.org/~ghc/9.12.2/)

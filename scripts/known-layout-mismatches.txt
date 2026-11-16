@@ -1,0 +1,79 @@
+# Layout assertions that are known to fail against the Windows SDK headers
+# (scripts/check-win32-namespaces.sh), one per line: the namespace, then the
+# assertion's label. None is a generator bug. The check fails on a mismatch
+# not listed here, and on an entry here that no longer mismatches, so that
+# the list stays exact: remove an entry when a fix makes it pass.
+
+# win32metadata gives POINTER_32 fields, which are 4 bytes, as 8-byte
+# pointers.
+Windows.Win32.NetworkManagement.IpHelper ICMP_ECHO_REPLY32 alignment
+Windows.Win32.NetworkManagement.IpHelper ICMP_ECHO_REPLY32 size
+Windows.Win32.NetworkManagement.IpHelper ICMP_ECHO_REPLY32.Options
+Windows.Win32.NetworkManagement.IpHelper IP_OPTION_INFORMATION32 alignment
+Windows.Win32.NetworkManagement.IpHelper IP_OPTION_INFORMATION32 size
+Windows.Win32.NetworkManagement.IpHelper IP_OPTION_INFORMATION32.OptionsData
+Windows.Win32.Storage.IscsiDisc ATA_PASS_THROUGH_DIRECT32 alignment
+Windows.Win32.Storage.IscsiDisc ATA_PASS_THROUGH_DIRECT32 size
+Windows.Win32.Storage.IscsiDisc ATA_PASS_THROUGH_DIRECT32.CurrentTaskFile
+Windows.Win32.Storage.IscsiDisc ATA_PASS_THROUGH_DIRECT32.DataBuffer
+Windows.Win32.Storage.IscsiDisc ATA_PASS_THROUGH_DIRECT32.PreviousTaskFile
+Windows.Win32.Storage.IscsiDisc MPIO_PASS_THROUGH_PATH_DIRECT32 size
+Windows.Win32.Storage.IscsiDisc MPIO_PASS_THROUGH_PATH_DIRECT32.Flags
+Windows.Win32.Storage.IscsiDisc MPIO_PASS_THROUGH_PATH_DIRECT32.Length
+Windows.Win32.Storage.IscsiDisc MPIO_PASS_THROUGH_PATH_DIRECT32.MpioPathId
+Windows.Win32.Storage.IscsiDisc MPIO_PASS_THROUGH_PATH_DIRECT32.PortNumber
+Windows.Win32.Storage.IscsiDisc MPIO_PASS_THROUGH_PATH_DIRECT32.Version
+Windows.Win32.Storage.IscsiDisc SCSI_PASS_THROUGH_DIRECT32 alignment
+Windows.Win32.Storage.IscsiDisc SCSI_PASS_THROUGH_DIRECT32 size
+Windows.Win32.Storage.IscsiDisc SCSI_PASS_THROUGH_DIRECT32.Cdb
+Windows.Win32.Storage.IscsiDisc SCSI_PASS_THROUGH_DIRECT32.DataBuffer
+Windows.Win32.Storage.IscsiDisc SCSI_PASS_THROUGH_DIRECT32.SenseInfoOffset
+Windows.Win32.Storage.IscsiDisc SCSI_PASS_THROUGH_DIRECT32_EX alignment
+Windows.Win32.Storage.IscsiDisc SCSI_PASS_THROUGH_DIRECT32_EX.Cdb
+Windows.Win32.Storage.IscsiDisc SCSI_PASS_THROUGH_DIRECT32_EX.DataInBuffer
+
+# clfs.h declares each field from cIndex on __declspec(align(8));
+# win32metadata does not record it.
+Windows.Win32.Storage.FileSystem CLS_SCAN_CONTEXT size
+Windows.Win32.Storage.FileSystem CLS_SCAN_CONTEXT.cContainers
+Windows.Win32.Storage.FileSystem CLS_SCAN_CONTEXT.cContainersReturned
+Windows.Win32.Storage.FileSystem CLS_SCAN_CONTEXT.eScanMode
+Windows.Win32.Storage.FileSystem CLS_SCAN_CONTEXT.pinfoContainer
+
+# LogonId is an OLD_LARGE_INTEGER (two ULONGs, aligned to 4) in SubAuth.h;
+# win32metadata gives it as a 64-bit integer.
+Windows.Win32.Security.Authentication.Identity NETLOGON_LOGON_IDENTITY_INFO.LogonId
+
+# Context is ULONG_PTR[CONTEXT_SIZE/sizeof(ULONG_PTR)], 2 elements on x64;
+# win32metadata gives 4, as on x86.
+Windows.Win32.System.WindowsProgramming TCP_REQUEST_QUERY_INFORMATION_EX_XP size
+
+# mmsystem.h includes timeapi.h under #pragma pack(1); win32metadata gives
+# TIMECAPS no packing.
+Windows.Win32.Media TIMECAPS alignment
+
+# The smart card PIN_INFO's documentation link names strmif.h, so the check
+# compares it with DirectShow's PIN_INFO.
+Windows.Win32.Security.Cryptography PIN_INFO alignment
+Windows.Win32.Security.Cryptography PIN_INFO size
+
+# Another type of the same name: LpmApi.h's POLICY_ELEMENT; and in
+# rpcndr.h, NDR_SCONTEXT is a pointer to the struct win32metadata names
+# NDR_SCONTEXT.
+Windows.Win32.Security.Cryptography POLICY_ELEMENT alignment
+Windows.Win32.Security.Cryptography POLICY_ELEMENT size
+Windows.Win32.System.Rpc NDR_SCONTEXT size
+
+# dwmapi.h declares MilMatrix3x2D packed to 1, as win32metadata has it;
+# mileffects.h, which its documentation names, declares it unpacked.
+Windows.Win32.UI.Wpf MilMatrix3x2D alignment
+
+# objidl.h declares the union in userSTGMEDIUM as an unnamed struct, which
+# C (with Microsoft extensions) makes a member and C++, as the checks are
+# compiled, does not.
+Windows.Win32.System.Com userFLAG_STGMEDIUM size
+Windows.Win32.System.Com userSTGMEDIUM size
+Windows.Win32.System.Com userSTGMEDIUM.pUnkForRelease
+
+# SDK 10.0.28000 has two fields win32metadata 71.0.45-preview does not.
+Windows.Win32.System.SystemInformation PROCESSOR_RELATIONSHIP.Reserved

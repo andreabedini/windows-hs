@@ -229,8 +229,8 @@ Tests that need the metadata take the path of `Windows.Win32.winmd` from the
   recompile only changed modules), and it needs about 4 GB for
   the largest module (`Web.MsHtml`); `ONLY="NS ..."` checks some
   namespaces. It fails on a compile error or a skipped item other than a
-  variadic function or a WinRT type. Layout mismatches are listed but do
-  not fail it.
+  variadic function or a WinRT type, and on layout mismatches against the
+  SDK that are not known.
   - Against the Windows SDK headers in `msvc/splat`, with clang targeting
     `x86_64-pc-windows-msvc`, which lays structs out as MSVC does. This is
     the check to trust. The files are compiled as C++ (some SDK headers
@@ -238,11 +238,16 @@ Tests that need the metadata take the path of `Windows.Win32.winmd` from the
     or conflict with each other; `scripts/msvc-layout` has `prelude.h`,
     included first, and wrappers of the same name that fix those up
     around `#include_next`. When a check names a header the SDK cannot
-    include, add a wrapper there.
+    include, add a wrapper there. `scripts/known-layout-mismatches.txt`
+    lists the mismatches that are not generator bugs (errors in
+    win32metadata, name clashes), with the reason for each; a mismatch
+    not listed there fails the check, and so does an entry that no longer
+    mismatches. Add an entry only once the header shows the generator is
+    right.
   - Against mingw-w64's headers with `x86_64-w64-mingw32-gcc`. They lack
     many types and differ from the SDK's in places (`MPEG2_FILTER`
     packing, `DXVAHDSW_CALLBACKS`), so a mismatch only here is usually
-    mingw's.
+    mingw's. These are listed but never fail the check.
 
   `scripts/classify-layout-errors.awk` sorts the compiler's errors into
   mismatches and unchecked assertions. When a header itself fails to

@@ -22,19 +22,21 @@
 # check: variadic functions, which the Haskell FFI cannot call, and the few
 # that use WinRT types, which are out of scope. Any other skipped item does.
 #
-# The layouts are checked twice, and neither check fails the run:
+# The layouts are checked twice:
 #   - msvc: against the headers of the Windows SDK, which win32metadata is
 #     generated from, with clang laying structs out as MSVC does. The
 #     headers come from scripts/fetch-msvc-headers.sh; without them, or
 #     without clang, this check is skipped. Some SDK headers need another
-#     header or a macro first; scripts/msvc-layout provides those.
+#     header or a macro first; scripts/msvc-layout provides those. A
+#     mismatch fails the check unless scripts/known-layout-mismatches.txt
+#     lists it, and so does an entry there that no longer mismatches.
 #   - mingw: against mingw-w64's headers with x86_64-w64-mingw32-gcc,
 #     skipped when it is not installed. They lack many types (counted as
 #     unchecked) and differ from the SDK's in places (mingw's
 #     mpeg2structs.h packs fewer structs, for example), so this check finds
-#     fewer errors and more false ones.
-# Each lists its mismatches in layout-mismatches-msvc or
-# layout-mismatches-mingw for review. When a header itself fails to
+#     fewer errors and more false ones, and does not fail the check.
+# Each lists its mismatches, as NAMESPACE ASSERTION, in
+# layout-mismatches-msvc or layout-mismatches-mingw. When a header itself fails to
 # compile, the compiler can report wrong layouts for the structs it
 # declares, so the summary names the namespaces where that happened.
 #
@@ -122,20 +124,43 @@ check_layouts() {
   xargs -P "$JOBS" -n 1 "$self" --layout "$1" <"$work/namespaces" \
     >"$work/layouts-$1"
   for ns in $(cat "$work/namespaces"); do
-    tail -n +2 "$work/logs/$ns.$1"
-  done | sort -u >"$work/layout-mismatches-$1"
+    tail -n +2 "$work/logs/$ns.$1" | sed "s/^/$ns /"
+  done | LC_ALL=C sort -u >"$work/layout-mismatches-$1"
   awk -v name="$2" '{ p += $1; u += $2; m += $3 } END {
       printf "layouts against %s: %d assertions passed, %d unchecked, %d mismatched\n",
         name, p, u, m
     }' "$work/layouts-$1"
-  printf '%d distinct layout mismatches (see %s)\n' \
-    "$(wc -l <"$work/layout-mismatches-$1")" "$work/layout-mismatches-$1"
+  printf 'mismatches listed in %s\n' "$work/layout-mismatches-$1"
   awk '$4 > 0 { print $5 }' "$work/layouts-$1" >"$work/header-errors-$1"
   if [ -s "$work/header-errors-$1" ]; then
     printf 'errors in the headers, so some layouts may be wrong, in:\n'
     while read -r ns; do
       printf '  %s (see %s)\n' "$ns" "$work/logs/$ns.$1.log"
     done <"$work/header-errors-$1"
+  fi
+}
+
+# Compares the mismatches against the Windows SDK with the known ones, in
+# the namespaces checked, and sets layouts_failed when they differ.
+compare_known_layouts() {
+  grep -v -e '^#' -e '^$' "$root/scripts/known-layout-mismatches.txt" |
+    awk 'NR == FNR { checked[$1] = 1; next } $1 in checked' \
+      "$work/namespaces" - | LC_ALL=C sort -u >"$work/known-layout-mismatches"
+  LC_ALL=C comm -13 "$work/known-layout-mismatches" \
+    "$work/layout-mismatches-msvc" >"$work/new-layout-mismatches"
+  LC_ALL=C comm -23 "$work/known-layout-mismatches" \
+    "$work/layout-mismatches-msvc" >"$work/fixed-layout-mismatches"
+  if [ -s "$work/new-layout-mismatches" ]; then
+    layouts_failed=1
+    printf '%d layout mismatches against the Windows SDK that %s does not list:\n' \
+      "$(wc -l <"$work/new-layout-mismatches")" scripts/known-layout-mismatches.txt >&2
+    sed 's/^/  /' "$work/new-layout-mismatches" >&2
+  fi
+  if [ -s "$work/fixed-layout-mismatches" ]; then
+    layouts_failed=1
+    printf '%d entries of %s no longer mismatch; remove them:\n' \
+      "$(wc -l <"$work/fixed-layout-mismatches")" scripts/known-layout-mismatches.txt >&2
+    sed 's/^/  /' "$work/fixed-layout-mismatches" >&2
   fi
 }
 
@@ -176,6 +201,7 @@ printf 'compiling %d namespaces (%d lines)\n' "$total" \
 # cabal exec gives ghc, and the workers it runs, the project's packages.
 cabal exec -v0 -- "$self" --compile-all >"$work/compiled"
 
+layouts_failed=0
 if [ ! -d "$root/msvc/splat" ]; then
   printf 'msvc/splat not found (see scripts/fetch-msvc-headers.sh); ' >&2
   printf 'layout checks against the Windows SDK skipped\n' >&2
@@ -184,6 +210,7 @@ elif ! CLANG=$(command -v clang); then
 else
   export CLANG
   check_layouts msvc 'the Windows SDK'
+  compare_known_layouts
 fi
 
 if GCC=$(command -v x86_64-w64-mingw32-gcc); then
@@ -206,4 +233,4 @@ if [ "$unexpected" -gt 0 ]; then
   printf '%d items skipped unexpectedly:\n' "$unexpected" >&2
   cat "$work/unexpected" >&2
 fi
-[ "$failed" -eq 0 ] && [ "$unexpected" -eq 0 ]
+[ "$failed" -eq 0 ] && [ "$unexpected" -eq 0 ] && [ "$layouts_failed" -eq 0 ]
