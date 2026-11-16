@@ -39,6 +39,9 @@
 # layout-mismatches-msvc or layout-mismatches-mingw. When a header itself fails to
 # compile, the compiler can report wrong layouts for the structs it
 # declares, so the summary names the namespaces where that happened.
+# A compiler that runs longer than $LAYOUT_TIMEOUT seconds on one
+# namespace (each takes a few seconds) is stopped, and that namespace's
+# assertions count as unchecked; this fails the check against the SDK.
 #
 # Everything is kept in dist-newstyle/win32-namespaces; GHC recompiles only
 # the modules whose source changed. Each namespace's compiler output is in
@@ -53,6 +56,8 @@ JOBS=${JOBS:-4}
 HEAP=${HEAP:-3g}
 LARGE=${LARGE:-40000}
 LARGE_HEAP=${LARGE_HEAP:-6g}
+LAYOUT_TIMEOUT=${LAYOUT_TIMEOUT:-120}
+export LAYOUT_TIMEOUT
 
 # The path of a namespace's module.
 source_of() {
@@ -90,6 +95,7 @@ case ${1-} in
     # headers, and the namespace.
     c="$work/layout/$3.c"
     log="$work/logs/$3.$2.log"
+    status=0
     case $2 in
       msvc)
         # As C++: some SDK headers (dwrite.h, gdiplus.h) are C++ only, and
@@ -98,7 +104,7 @@ case ${1-} in
         # Visual Studio projects define WIN32 as 1; minwindef.h defines it
         # empty, which tapi.h's #if WIN32 rejects.
         m="$root/msvc/splat"
-        "$CLANG" --target=x86_64-pc-windows-msvc -x c++ -std=c++20 \
+        timeout -k 10 "$LAYOUT_TIMEOUT" "$CLANG" --target=x86_64-pc-windows-msvc -x c++ -std=c++20 \
           -fms-extensions -fms-compatibility -fsyntax-only -ferror-limit=0 -w \
           -DWIN32=1 -I "$root/scripts/msvc-layout" -include prelude.h \
           -isystem "$m/crt/include" -isystem "$m/sdk/include/ucrt" \
@@ -106,11 +112,20 @@ case ${1-} in
           -isystem "$m/sdk/include/winrt" "$c"
         ;;
       mingw)
-        "$GCC" -std=c11 -fsyntax-only "$c"
+        timeout -k 10 "$LAYOUT_TIMEOUT" "$GCC" -std=c11 -fsyntax-only "$c"
         ;;
-    esac >"$log" 2>&1 || true
-    awk -v c="$c" -f "$root/scripts/classify-layout-errors.awk" \
-      "$c" "$log" >"$work/logs/$3.$2"
+    esac >"$log" 2>&1 || status=$?
+    # timeout exits with 124 when it stopped the compiler, 137 when it had
+    # to kill it. The log then lacks errors for the assertions the compiler
+    # did not reach, which would count as passed.
+    if [ "$status" -eq 124 ] || [ "$status" -eq 137 ]; then
+      printf 'stopped after %s seconds\n' "$LAYOUT_TIMEOUT" >>"$log"
+      printf '0 %d 0\n' "$(grep -c '^_Static_assert(' "$c")" >"$work/logs/$3.$2"
+      : >"$work/logs/$3.$2.timeout"
+    else
+      awk -v c="$c" -f "$root/scripts/classify-layout-errors.awk" \
+        "$c" "$log" >"$work/logs/$3.$2"
+    fi
     headers=$(grep ': error: ' "$log" | grep -c -v -F "$c:" || true)
     printf '%s %s %s\n' "$(head -n 1 "$work/logs/$3.$2")" "$headers" "$3"
     exit
@@ -131,6 +146,18 @@ check_layouts() {
         name, p, u, m
     }' "$work/layouts-$1"
   printf 'mismatches listed in %s\n' "$work/layout-mismatches-$1"
+  for ns in $(cat "$work/namespaces"); do
+    if [ -e "$work/logs/$ns.$1.timeout" ]; then
+      printf '%s\n' "$ns"
+    fi
+  done >"$work/timed-out-$1"
+  if [ -s "$work/timed-out-$1" ]; then
+    printf 'stopped after %s seconds, so no layouts were checked, in:\n' \
+      "$LAYOUT_TIMEOUT"
+    while read -r ns; do
+      printf '  %s (see %s)\n' "$ns" "$work/logs/$ns.$1.log"
+    done <"$work/timed-out-$1"
+  fi
   awk '$4 > 0 { print $5 }' "$work/layouts-$1" >"$work/header-errors-$1"
   if [ -s "$work/header-errors-$1" ]; then
     printf 'errors in the headers, so some layouts may be wrong, in:\n'
@@ -141,11 +168,20 @@ check_layouts() {
 }
 
 # Compares the mismatches against the Windows SDK with the known ones, in
-# the namespaces checked, and sets layouts_failed when they differ.
+# the namespaces checked, and sets layouts_failed when they differ or a
+# check was stopped.
 compare_known_layouts() {
   grep -v -e '^#' -e '^$' "$root/scripts/known-layout-mismatches.txt" |
-    awk 'NR == FNR { checked[$1] = 1; next } $1 in checked' \
-      "$work/namespaces" - | LC_ALL=C sort -u >"$work/known-layout-mismatches"
+    awk 'FILENAME == ARGV[1] { checked[$1] = 1; next }
+      FILENAME == ARGV[2] { delete checked[$1]; next }
+      $1 in checked' \
+      "$work/namespaces" "$work/timed-out-msvc" - |
+    LC_ALL=C sort -u >"$work/known-layout-mismatches"
+  if [ -s "$work/timed-out-msvc" ]; then
+    layouts_failed=1
+    printf '%d namespaces not checked against the Windows SDK in %s seconds\n' \
+      "$(wc -l <"$work/timed-out-msvc")" "$LAYOUT_TIMEOUT" >&2
+  fi
   LC_ALL=C comm -13 "$work/known-layout-mismatches" \
     "$work/layout-mismatches-msvc" >"$work/new-layout-mismatches"
   LC_ALL=C comm -23 "$work/known-layout-mismatches" \

@@ -229,8 +229,10 @@ Tests that need the metadata take the path of `Windows.Win32.winmd` from the
   recompile only changed modules), and it needs about 4 GB for
   the largest module (`Web.MsHtml`); `ONLY="NS ..."` checks some
   namespaces. It fails on a compile error or a skipped item other than a
-  variadic function or a WinRT type, and on layout mismatches against the
-  SDK that are not known.
+  variadic function or a WinRT type, on layout mismatches against the
+  SDK that are not known, and when a layout check of one namespace runs
+  longer than `LAYOUT_TIMEOUT` seconds (120; each takes a few). A stopped
+  check counts its assertions as unchecked, never as passed.
   - Against the Windows SDK headers in `msvc/splat`, with clang targeting
     `x86_64-pc-windows-msvc`, which lays structs out as MSVC does. This is
     the check to trust. The files are compiled as C++ (some SDK headers
