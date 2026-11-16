@@ -76,6 +76,12 @@ main = do
         , layout "Windows.Win32.System.SystemInformation" "OSVERSIONINFOW" `shouldBe` Right (Layout 276 4)
         , layout "Windows.Win32.UI.WindowsAndMessaging" "WNDCLASSW" `shouldBe` Right (Layout 72 8)
         , layout "Windows.Win32.Foundation" "HWND" `shouldBe` Right (Layout 8 8)
+        , -- Packed to 4, but holds a CONTEXT, which is DECLSPEC_ALIGN(16).
+          layout "Windows.Win32.System.Diagnostics.Debug" "MINIDUMP_THREAD_CALLBACK" `shouldBe` Right (Layout 1280 16)
+        , -- Packed to 4; the union in it has no packing in the metadata.
+          layout "Windows.Win32.System.Diagnostics.Debug" "MINIDUMP_CALLBACK_OUTPUT" `shouldBe` Right (Layout 52 4)
+        , -- DECLSPEC_ALIGN(8) around a CHAR array.
+          layout "Windows.Win32.NetworkManagement.Dns" "DNS_QUERY_CANCEL" `shouldBe` Right (Layout 32 8)
         ]
 
   -- CONTEXT has x86, x64 and ARM64 definitions, each with its own nested

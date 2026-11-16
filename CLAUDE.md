@@ -47,8 +47,10 @@ Cabal packages, one directory each, listed in `cabal.project`:
     x64 definition of architecture-specific types, expands requested names
     into a `Selection` with every type it depends on.
   - `Windows.Bindgen.Layout`: x64 sizes, alignments and field offsets, the
-    way MSVC lays out structs (packing from ClassLayout, explicit offsets
-    from FieldLayout).
+    way MSVC lays out structs (packing from ClassLayout, which nested
+    types without their own inherit; explicit offsets from FieldLayout).
+    `declaredAlign` lists the `DECLSPEC_ALIGN` types the metadata does not
+    record; packing never lowers a field below that alignment.
   - `Windows.Bindgen.Names`: metadata names to Haskell identifiers.
   - `Windows.Bindgen.Emit`: writes the module. A type that cannot be emitted
     is dropped together with everything that refers to it, and reported as
