@@ -1,4 +1,5 @@
 ---
+updated_date: '2026-12-02T05:57:01Z'
 id: decision-9
 title: Function wrappers follow windows-rs 0.58
 date: '2026-12-02T05:16:09Z'
@@ -11,7 +12,7 @@ Decided 2026-11-10. Scope: windows-bindgen (`functionShape` in `Windows.Bindgen.
 
 Generated functions used to keep their raw C signatures, so callers checked `BOOL`s, `HRESULT`s and handles by hand.
 
-Current windows-rs no longer reads win32metadata: it builds its own metadata from the SDK headers, where `[RetVal]` is recorded explicitly (doc-1). win32metadata 71.0.45-preview marks only one parameter in the whole file with `RetValAttribute`, so the current windows-rs rules cannot be applied to it.
+Current windows-rs no longer reads win32metadata: it builds its own metadata from the SDK headers, where `[RetVal]` is recorded explicitly (doc-1). win32metadata 71.0.45-preview marks only one parameter of a function with `RetValAttribute` (`DCompositionGetTargetStatistics`), so the current windows-rs rules cannot be applied to its functions. COM methods do carry it (72 parameters on `IHTMLDocument2` alone), and a method parameter that has it is returned.
 
 windows-rs 0.58 generated from win32metadata; its rules are in `crates/libs/bindgen/src/metadata.rs` and `rust/functions.rs` at the 0.58.0 tag. windows-bindgen 0.59 to 0.66 still read win32metadata and keep the same rules in reorganised code (`types/cpp_method.rs`).
 <!-- SECTION:CONTEXT:END -->
@@ -45,6 +46,7 @@ The maintainer approved recording this on 2026-11-10, after the work was done.
 Revisions:
 - 2026-11-10: created.
 - 2026-12-02: moved from Hindsight to this repository. The context said 0.58 was the last release generated from win32metadata; corrected as in commit 1d7de6d (0.59 to 0.66 still read it, 0.58 stays the reference for the rules). Noted which parameters have been projected since.
+- 2026-12-02: the context said one parameter in the whole file has `RetValAttribute`. That is true of functions only; corrected.
 <!-- SECTION:CONSEQUENCES:END -->
 
 ## Alternatives

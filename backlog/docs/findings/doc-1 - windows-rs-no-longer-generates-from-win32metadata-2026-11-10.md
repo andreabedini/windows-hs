@@ -3,7 +3,7 @@ id: doc-1
 title: windows-rs no longer generates from win32metadata (2026-11-10)
 type: other
 created_date: '2026-12-02T05:13:47Z'
-updated_date: '2026-12-02T05:13:50Z'
+updated_date: '2026-12-02T05:57:01Z'
 ---
 Checked on 2026-11-10. Sources are listed at the end. This is why
 decision-6 keeps windows-hs on win32metadata, and why the function wrapper
@@ -100,9 +100,9 @@ From Kenny Kerr's report and the two PRs:
   constant-derived enums, and the new metadata drops most of these. This
   list comes from comparing the two by hand; check it again before relying
   on it.
-- win32metadata 71.0.45-preview marks one parameter in the whole file with
-  `RetValAttribute`, so windows-rs's newer `[RetVal]` rules cannot be
-  applied to it either.
+- win32metadata 71.0.45-preview marks one parameter of a function with
+  `RetValAttribute` (COM methods carry it widely), so windows-rs's newer
+  `[RetVal]` rules cannot be applied to its functions either.
 
 ## Sources
 
