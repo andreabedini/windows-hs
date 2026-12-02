@@ -4,9 +4,27 @@ windows-hs generates Haskell bindings to the Windows API from Microsoft's
 win32metadata, modelled on Rust's windows-rs. Read `README.md` for the
 architecture and status.
 
+@AGENTS.md
+
+## Tasks, decisions and documents
+
+They live in `backlog/`, managed with the `backlog` CLI (Backlog.md); never
+edit the files there by hand.
+
+- Tasks and drafts are the roadmap. A task is one outcome a user or the
+  maintainer can observe, not a step of an implementation.
+- Design decisions are records in `backlog/decisions`. Before changing how
+  something works, read the record that covers it
+  (`backlog decision list --plain`, `backlog search`). Record a new design
+  decision with `backlog decision create` once the maintainer has made it,
+  and cite records by id (`decision-9`).
+- Findings and measurements worth keeping are documents in `backlog/docs`
+  (`backlog doc create`).
+
 ## Settled decisions
 
-Do not reopen these without the maintainer.
+Do not reopen these without the maintainer. Their records are decision-1 to
+decision-4.
 
 - Generator first: the main deliverable is the generator plus a small
   runtime. Users generate only the APIs they need. Pre-generated Hackage
@@ -80,6 +98,7 @@ Cabal packages, one directory each, listed in `cabal.project`:
 - `coverage/win32/names.txt`: the win32metadata name of every function
   Hackage's Win32 package imports, the first coverage milestone. Written by
   `scripts/win32-surface-names.sh`; do not edit by hand.
+- `backlog/`: tasks, decision records and documents (see above).
 
 Update this section when a package is added or its role changes.
 
