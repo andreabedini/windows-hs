@@ -4,7 +4,7 @@ title: String buffers sized through a pointer come back as OsString
 status: To Do
 assignee: []
 created_date: '2026-12-02T05:25:36Z'
-updated_date: '2026-12-02T05:56:32Z'
+updated_date: '2026-12-02T08:44:04Z'
 labels:
   - wrappers
   - strings
@@ -18,23 +18,22 @@ ordinal: 7000
 ## Description
 
 <!-- SECTION:DESCRIPTION:BEGIN -->
-A string that Windows writes into a caller's buffer comes back as an `OsString` when the buffer's size is an integer parameter (decision-12). When the size is passed through a pointer, the wrapper stays raw, as it does in windows-rs: `getComputerNameW :: PWSTR -> Ptr Word32 -> IO ()`. The caller allocates the buffer, writes its size, calls, and reads both back. On the `Win32` package's surface that is `GetComputerNameW`, `GetUserNameW`, `RegEnumValueW` and `RegQueryInfoKeyW`: asking for the computer's or the user's name, and walking the registry, which many programs do. Returning these strings departs from windows-rs on purpose, as decision-12 already does.
+A string that Windows writes into a caller's buffer comes back as an `OsString` when the buffer's size is an integer parameter (decision-12). When the size is passed through a pointer, the wrapper is raw today, as it is in windows-rs: `getComputerNameW :: PWSTR -> Ptr Word32 -> IO ()`. The caller allocates the buffer, writes its size, calls, and reads both back. On the `Win32` package's surface that is `GetComputerNameW`, `GetUserNameW`, `RegEnumValueW` and `RegQueryInfoKeyW`: asking for the computer's or the user's name, and walking the registry, which many programs do.
 
-The count these functions write back matters, and what it means differs per function and is not in the metadata: the length written, with or without the NUL, or, when the buffer is too small, the size to come back with (`GetComputerNameW` and `GetUserNameW` report one). The wrapper therefore returns the count as Windows wrote it.
+decision-12 says what these wrappers become. Windows writes a count back through the pointer, and when the buffer is too small that count is the size to come back with. `GetComputerNameW` and `GetUserNameW` have a checked result (decision-9), so a plain throw would lose the count; the wrapper returns it as a value instead, and a function in windows-core does the second call for callers who want only the string.
 
-Not decided yet: `GetComputerNameW` and `GetUserNameW` return a `BOOL` and set the last error, so by decision-9 their wrappers throw when the buffer is too small, and the count is lost with the exception. Either these wrappers keep the C result and return the count (an exception to decision-9, to be recorded), or they throw and the caller cannot learn the size. Get the maintainer's choice before starting.
-
-The first cut is the functions with one such buffer. Functions with two (`RegEnumKeyExW`), or whose count pointer is optional, may stay raw.
+That a failure with a larger count always means "too small" comes from the documentation of these two functions and has not been checked on Windows.
 <!-- SECTION:DESCRIPTION:END -->
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 `getComputerNameW` and `getUserNameW` take a capacity and return the name as an `OsString` together with the count Windows wrote back, with no buffer or size pointer argument
-- [ ] #2 The same holds for the value name of `RegEnumValueW`; its other parameters are unchanged
-- [ ] #3 How a caller learns that the buffer was too small, and the size to retry with, follows the maintainer choice named in the description and is recorded in decision-12
-- [ ] #4 `--sys` keeps the C signature
-- [ ] #5 decision-12 says which buffers sized through a pointer are returned and which stay raw
-- [ ] #6 On Windows, `getComputerNameW` with a capacity of 1 does what decision-12 then says, and with a large enough capacity returns the computer name
+- [ ] #1 `getComputerNameW` and `getUserNameW` take a capacity and return `Either Word32 OsString`, with no buffer or size pointer argument
+- [ ] #2 With a capacity that is too small they return `Left` with the size Windows asks for; any other failure throws `WindowsError` (decision-9)
+- [ ] #3 `RegEnumValueW`, which keeps its C result, returns that result, the count Windows wrote back and the value name; its other parameters are unchanged
+- [ ] #4 windows-core has one function that takes a first capacity and such a wrapper, calls again with the size asked for, and returns the string
+- [ ] #5 Functions with more than one such buffer, or whose count pointer is optional, keep their C parameters
+- [ ] #6 `--sys` keeps the C signature
+- [ ] #7 On Windows, `getComputerNameW 1` returns `Left n` with `n` greater than 1, and the windows-core function started at 1 returns the computer name
 <!-- AC:END -->
 
 ## Definition of Done
